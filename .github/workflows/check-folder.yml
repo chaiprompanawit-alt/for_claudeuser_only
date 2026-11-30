@@ -1,0 +1,35 @@
+name: check-folder
+# ตรวจว่าคนพุชแก้แค่ในโฟลเดอร์ <ชื่อผู้ใช้ GitHub>/ ของตัวเอง (+ ตารางสมาชิกใน README.md หน้าแรก)
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: check changed paths
+        env:
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$ACTOR" = "$OWNER" ]; then echo "เจ้าของรีโป แก้ได้ทุกที่"; exit 0; fi
+          if [ -n "$BASE" ]; then RANGE="$BASE...$HEAD"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then RANGE="$AFTER~1..$AFTER"
+          else RANGE="$BEFORE..$AFTER"; fi
+          bad=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              "$ACTOR"/*) ;;
+              README.md) echo "หมายเหตุ: แก้ README.md หน้าแรก (เติมแถวตัวเองในตารางสมาชิกได้เท่านั้น)";;
+              *) echo "::error file=$f::$ACTOR แก้นอกโฟลเดอร์ตัวเอง ($ACTOR/)"; bad=1;;
+            esac
+          done < <(git diff --name-only "$RANGE")
+          exit $bad
